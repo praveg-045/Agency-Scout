@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <a href="dashboard.html" class="back-btn" style="margin-right: .5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left: 1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="dash-wrap" style="max-width: 760px;">
+
+    <div class="dash-head">
+      <div>
+        <h1>My Profile 👤</h1>
+        <p class="sub">Update your shop details and password.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap" style="padding: 2rem;">
+      <h3 style="margin-bottom: 1.25rem; font-size: 1.15rem;">Shop Details</h3>
+
+      <div class="form-row">
+        <div class="form-group"><label>Shop Name</label><input id="shopName" class="input"></div>
+        <div class="form-group"><label>Owner Name</label><input id="ownerName" class="input"></div>
+      </div>
+      <div class="form-group"><label>Email (cannot change)</label><input id="email" class="input" disabled></div>
+      <div class="form-row">
+        <div class="form-group"><label>Mobile</label><input id="mobile" class="input"></div>
+        <div class="form-group"><label>Address</label><input id="address" class="input"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>City</label><input id="city" class="input"></div>
+        <div class="form-group"><label>Pincode</label><input id="pincode" class="input"></div>
+      </div>
+      <div class="form-group"><label>GSTIN</label><input id="gstin" class="input" placeholder="22AAAAA0000A1Z5"></div>
+
+      <button class="btn-primary" style="max-width: 220px;" onclick="saveProfile()">Save Changes</button>
+    </div>
+
+    <div class="table-wrap" style="padding: 2rem; margin-top: 1.5rem;">
+      <h3 style="margin-bottom: 1.25rem; font-size: 1.15rem;">Change Password</h3>
+      <div class="form-group"><label>Current Password</label><input id="oldPw" type="password" class="input"></div>
+      <div class="form-group"><label>New Password (min 6 chars)</label><input id="newPw" type="password" class="input"></div>
+      <button class="btn-primary" style="max-width: 220px;" onclick="changePassword()">Change Password</button>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('shopkeeper')) throw new Error('redirecting');
+
+    async function loadProfile() {
+      const res = await api('/profile/me', { auth: true });
+      if (!res.ok) return showToast(res.message, 'error');
+      const u = res.user;
+      document.getElementById('shopName').value  = u.shopName  || '';
+      document.getElementById('ownerName').value = u.ownerName || '';
+      document.getElementById('email').value     = u.email     || '';
+      document.getElementById('mobile').value    = u.mobile    || '';
+      document.getElementById('address').value   = u.address   || '';
+      document.getElementById('city').value      = u.city      || '';
+      document.getElementById('pincode').value   = u.pincode   || '';
+      document.getElementById('gstin').value     = u.gstin     || '';
+    }
+
+    async function saveProfile() {
+      const payload = {
+        shopName:  document.getElementById('shopName').value.trim(),
+        ownerName: document.getElementById('ownerName').value.trim(),
+        mobile:    document.getElementById('mobile').value.trim(),
+        address:   document.getElementById('address').value.trim(),
+        city:      document.getElementById('city').value.trim(),
+        pincode:   document.getElementById('pincode').value.trim(),
+        gstin:     document.getElementById('gstin').value.trim(),
+      };
+      const res = await api('/profile/me', { method: 'PATCH', auth: true, body: payload });
+      if (!res.ok) return showToast(res.message, 'error');
+      localStorage.setItem('userName', payload.shopName || payload.ownerName);
+      showToast('Profile updated ✓', 'success');
+    }
+
+    async function changePassword() {
+      const oldPassword = document.getElementById('oldPw').value;
+      const newPassword = document.getElementById('newPw').value;
+      if (!oldPassword || newPassword.length < 6) return showToast('New password must be 6+ chars', 'error');
+      const res = await api('/profile/change-password', { method: 'POST', auth: true, body: { oldPassword, newPassword } });
+      if (!res.ok) return showToast(res.message, 'error');
+      showToast('Password changed ✓', 'success');
+      document.getElementById('oldPw').value = ''; document.getElementById('newPw').value = '';
+    }
+
+    loadProfile();
+  </script>
+</body>
+</html>

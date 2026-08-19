@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Company Dashboard — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <h2>Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <div class="notif-bell" onclick="toggleNotifPanel()">🔔<span class="notif-count" id="notifCount"></span></div>
+    <div class="user-chip" id="userChip"><span class="avatar">C</span><span>Company</span></div>
+    <a href="company_products.html" style="padding: .55rem 1rem; color: var(--text); font-weight: 600; font-size: .88rem; text-decoration:none; margin-right: .25rem;">Manage Products</a>
+    <a href="company_rfqs.html" style="padding: .55rem 1rem; color: var(--text); font-weight: 600; font-size: .88rem; text-decoration:none; margin-right: .25rem;">RFQs</a>
+    <a href="company_profile.html" style="padding: .55rem 1rem; color: var(--text); font-weight: 600; font-size: .88rem; text-decoration:none; margin-right: .25rem;">Profile</a>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <!-- Notification panel -->
+  <div class="notif-panel" id="notifPanel">
+    <div class="head">
+      <h3>Notifications</h3>
+      <a onclick="markAllNotifRead()">Mark all read</a>
+    </div>
+    <div class="body" id="notifList"></div>
+  </div>
+
+  <div class="dash-wrap">
+
+    <div class="dash-head">
+      <div>
+        <h1>Incoming Orders 🔔</h1>
+        <p class="sub">Review requests from verified shopkeepers and accept to confirm.</p>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon i1">📬</div>
+        <div><div class="stat-label">Pending</div><div class="stat-value" id="stat-pending">0</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon i2">✅</div>
+        <div><div class="stat-label">Accepted</div><div class="stat-value" id="stat-accepted">0</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon i3">💵</div>
+        <div><div class="stat-label">Total Revenue</div><div class="stat-value" id="stat-revenue">₹0</div></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon i4">🏪</div>
+        <div><div class="stat-label">Unique Shops</div><div class="stat-value" id="stat-shops">0</div></div>
+      </div>
+    </div>
+
+    <div id="orders"></div>
+
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('company')) throw new Error('redirecting');
+    renderUserChip();
+    refreshNotifications();
+    setInterval(refreshNotifications, 30000);
+
+    async function loadOrders() {
+      const res = await api('/orders/incoming', { auth: true });
+      const container = document.getElementById("orders");
+      if (!res.ok) return container.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+
+      const orders = res.orders;
+      const pending   = orders.filter(o => o.status === 'pending').length;
+      const accepted  = orders.filter(o => o.status === 'accepted').length;
+      const revenue   = orders.filter(o => o.status !== 'declined').reduce((s, o) => s + o.totalCost, 0);
+      const uniqueShops = new Set(orders.map(o => o.shopkeeper?._id)).size;
+
+      document.getElementById('stat-pending').textContent  = pending;
+      document.getElementById('stat-accepted').textContent = accepted;
+      document.getElementById('stat-revenue').textContent  = `₹${revenue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+      document.getElementById('stat-shops').textContent    = uniqueShops;
+
+      if (!orders.length) {
+        container.innerHTML = `
+          <div class="table-wrap">
+            <div class="empty">
+              <div class="emoji">📭</div>
+              <h3 style="margin-bottom: .5rem; color: var(--text);">No orders yet</h3>
+              <p>When a shopkeeper places an agency request, it will appear here in real-time.</p>
+            </div>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = '<div class="orders-grid">' + orders.map(o => {
+        const statusClass = o.status === 'accepted' || o.status === 'delivered' ? 'ok' : '';
+        const statusLabel = {
+          pending:   '⏳ Pending',
+          accepted:  '✓ Accepted',
+          declined:  '✕ Declined',
+          delivered: '📦 Delivered',
+        }[o.status];
+
+        const itemsHtml = o.items.map(it => {
+          const ppb = it.piecesPerBox || 1;
+          const totalPcs = it.quantity * ppb;
+          return `
+          <li style="padding: .25rem 0; color: var(--text-muted); font-size: .88rem;">
+            ${it.name} · <strong>${it.quantity} box${it.quantity === 1 ? '' : 'es'}</strong> <span style="color:#9ca3af;">(${totalPcs} pcs)</span>
+            <span style="float:right; color: var(--success-dark); font-weight: 600;">₹${Math.round(it.subtotalCost)}</span>
+          </li>`;
+        }).join('');
+
+        const actions = o.status === 'pending'
+          ? `<div class="actions">
+               <button class="accept" onclick="updateStatus('${o._id}', 'accepted')">✓ Accept</button>
+               <button class="decline" onclick="updateStatus('${o._id}', 'declined')">✕ Decline</button>
+             </div>`
+          : o.status === 'accepted'
+            ? `<div class="actions">
+                 <button class="accept" onclick="updateStatus('${o._id}', 'delivered')">🚚 Mark Delivered</button>
+               </div>`
+            : '';
+
+        return `
+          <div class="order-card">
+            <div class="order-head">
+              <h3>${o.orderId}</h3>
+              <span class="status ${statusClass}">${statusLabel}</span>
+            </div>
+            <div class="meta">
+              <span>From: <strong>${o.shopkeeper?.shopName || 'Unknown'}</strong></span>
+              <span>Shopkeeper: <strong>${o.shopkeeper?.ownerName || ''}</strong> · ${o.shopkeeper?.city || ''}</span>
+              <span>Contact: <strong>${o.shopkeeper?.mobile || o.shopkeeper?.email || 'N/A'}</strong></span>
+              <span>Placed: <strong>${new Date(o.createdAt).toLocaleString()}</strong></span>
+            </div>
+            <ul style="list-style: none; padding: 0; margin: 0 0 1rem; border-top: 1px dashed var(--border); padding-top: .75rem;">${itemsHtml}</ul>
+            <div style="display:flex; justify-content: space-between; padding: .5rem 0; margin-bottom: .75rem; border-top: 1px solid var(--border); font-weight: 700;">
+              <span>Total</span>
+              <span>₹${Math.round(o.totalCost)}</span>
+            </div>
+            ${actions}
+          </div>`;
+      }).join('') + '</div>';
+    }
+
+    async function updateStatus(id, status) {
+      const res = await api(`/orders/${id}/status`, { method: 'PATCH', auth: true, body: { status } });
+      if (!res.ok) return showToast(res.message || "Update failed", "error");
+      showToast(`Order ${status}`, "success");
+      loadOrders();
+    }
+
+    loadOrders();
+    setInterval(loadOrders, 30000);
+  </script>
+</body>
+</html>

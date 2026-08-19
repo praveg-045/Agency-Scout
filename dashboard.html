@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <h2>Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <div class="notif-bell" onclick="toggleNotifPanel()">🔔<span class="notif-count" id="notifCount"></span></div>
+    <div class="user-chip" id="userChip"><span class="avatar">S</span><span>Shopkeeper</span></div>
+    <a href="shopkeeper_profile.html" style="padding: .55rem 1rem; color: var(--text); font-weight: 600; font-size: .88rem; text-decoration:none; margin-right: .25rem;">My Profile</a>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <!-- Notification panel -->
+  <div class="notif-panel" id="notifPanel">
+    <div class="head">
+      <h3>Notifications</h3>
+      <a onclick="markAllNotifRead()">Mark all read</a>
+    </div>
+    <div class="body" id="notifList"></div>
+  </div>
+
+  <div class="dash-wrap">
+
+    <div class="dash-head">
+      <div>
+        <h1>Welcome back 👋</h1>
+        <p class="sub">Search, compare, and order wholesale deals from 25+ verified companies.</p>
+      </div>
+      <div style="display:flex; gap:.6rem; flex-wrap:wrap; justify-content:flex-end;">
+        <a href="rfq.html" class="btn-primary" style="max-width: 180px; margin: 0; text-align: center; text-decoration: none; line-height: 1.6;">Request Quote</a>
+        <a href="my_orders.html" class="btn-primary" style="max-width: 180px; margin: 0; text-align: center; text-decoration: none; line-height: 1.6;">📦 My Orders</a>
+      </div>
+    </div>
+
+    <!-- Search & filters -->
+    <div class="search-panel">
+      <div class="search-row">
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="Try: chocolate 20rs · biscuit ₹10 · dairy milk · noodles">
+          <button onclick="runSearch()">Search</button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <select id="categoryFilter" class="input filter-input">
+          <option value="">All Categories</option>
+        </select>
+        <select id="sortFilter" class="input filter-input">
+          <option value="profit">Sort: Best Profit</option>
+          <option value="price_asc">Sort: Box Price ↑</option>
+          <option value="price_desc">Sort: Box Price ↓</option>
+          <option value="rating">Sort: Rating</option>
+        </select>
+        <input type="number" id="minPrice" placeholder="Min ₹/pc" class="input filter-input narrow">
+        <input type="number" id="maxPrice" placeholder="Max ₹/pc" class="input filter-input narrow">
+      </div>
+      <div class="chip-row">
+        <span class="chip active" data-view="grouped">📊 Grouped by company</span>
+        <span class="chip" data-view="flat">📋 Flat list</span>
+        <span class="chip" data-view="best">🔥 Best deals</span>
+        <span class="chip" data-view="saved">Saved</span>
+      </div>
+    </div>
+
+    <div style="background: rgba(99,102,241,.08); border:1px dashed rgba(99,102,241,.4); padding: .65rem 1rem; border-radius: 10px; margin: 0 0 1rem; font-size: .88rem; color: var(--text);">
+      📦 <strong>Wholesale rule:</strong> Minimum order = <strong>10 boxes total</strong> per company per order. All prices below are <strong>per box</strong>.
+    </div>
+
+    <div id="resultArea"></div>
+
+  </div>
+
+  <!-- Floating cart -->
+  <div class="cart-fab" id="cartFab" onclick="openCartModal()">
+    🛒 View cart <span class="count" id="cartCount">0</span>
+  </div>
+
+  <!-- Cart modal -->
+  <div class="modal-overlay" id="cartModal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeCartModal()">✕</button>
+      <h2>Your Order</h2>
+      <p class="sub" id="cartCompanyLine" style="color: var(--text-muted); margin-bottom: 1rem;"></p>
+      <div id="cartItems"></div>
+      <div class="cart-summary" id="cartSummary"></div>
+      <button class="btn-confirm" style="margin-top: 1rem;" onclick="submitOrder()">Place Order →</button>
+      <p style="font-size: .8rem; color: var(--text-muted); text-align: center; margin-top: .75rem;">
+        One company per order · Minimum 10 boxes total
+      </p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('shopkeeper')) throw new Error('redirecting');
+    renderUserChip();
+    refreshNotifications();
+    setInterval(refreshNotifications, 30000); // poll every 30s
+
+    // Cart state — { [productId]: { product, quantity } }
+    let cart = {};
+    let currentView = 'grouped';
+    let savedProductIds = new Set();
+    const shopPincode = currentUser()?.pincode || '';
+
+    async function loadWishlist() {
+      const res = await api('/wishlists', { auth: true });
+      if (res.ok) savedProductIds = new Set(res.items.map(w => w.product?._id).filter(Boolean));
+    }
+
+    // Load categories
+    async function loadCategories() {
+      const res = await api('/products/categories');
+      if (!res.ok) return;
+      const sel = document.getElementById('categoryFilter');
+      res.categories.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c; o.textContent = c;
+        sel.appendChild(o);
+      });
+    }
+
+    function qs() {
+      const q = document.getElementById('searchInput').value.trim();
+      const category = document.getElementById('categoryFilter').value;
+      const sort = document.getElementById('sortFilter').value;
+      const minPrice = document.getElementById('minPrice').value;
+      const maxPrice = document.getElementById('maxPrice').value;
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (category) params.set('category', category);
+      if (sort) params.set('sort', sort);
+      if (minPrice) params.set('minPrice', minPrice);
+      if (maxPrice) params.set('maxPrice', maxPrice);
+      return params;
+    }
+
+    async function runSearch() {
+      const area = document.getElementById('resultArea');
+      area.innerHTML = '<div class="empty"><div class="emoji">⏳</div><p>Loading products...</p></div>';
+
+      if (currentView === 'best') {
+        const res = await api('/products/best-deals?limit=24');
+        if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+        renderFlat(res.products);
+        return;
+      }
+
+      if (currentView === 'saved') {
+        const res = await api('/wishlists', { auth: true });
+        if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+        savedProductIds = new Set(res.items.map(w => w.product?._id).filter(Boolean));
+        renderFlat(res.items.map(w => w.product).filter(Boolean));
+        return;
+      }
+
+      const params = qs();
+      if (currentView === 'grouped') params.set('groupBy', 'company');
+      const res = await api(`/products?${params.toString()}`);
+      if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+
+      if (currentView === 'grouped' && res.groups) {
+        renderGrouped(res.groups);
+      } else {
+        renderFlat(res.products || []);
+      }
+    }
+
+    function renderGrouped(groups) {
+      const area = document.getElementById('resultArea');
+      const names = Object.keys(groups);
+      if (!names.length) return area.innerHTML = `<div class="empty"><div class="emoji">🔍</div><p>No products found. Try a different search.</p></div>`;
+
+      area.innerHTML = names.map(name => {
+        const { company, products } = groups[name];
+        return `
+          <div class="company-section">
+            <div class="company-section-head">
+              <div class="logo" style="background:${company?.color || '#6366f1'}">${company?.logo || name.charAt(0)}</div>
+              <h3>${name}</h3>
+              <span class="count">${products.length} products</span>
+            </div>
+            <div class="product-grid">
+              ${products.map(productCard).join('')}
+            </div>
+          </div>`;
+      }).join('');
+      tryApplyPendingReorder(names.flatMap(name => groups[name].products || []));
+    }
+
+    function renderFlat(products) {
+      const area = document.getElementById('resultArea');
+      if (!products.length) return area.innerHTML = `<div class="empty"><div class="emoji">🔍</div><p>No products found.</p></div>`;
+      area.innerHTML = `<div class="product-grid">${products.map(productCard).join('')}</div>`;
+      tryApplyPendingReorder(products);
+    }
+
+    function productCard(p) {
+      const profit = Math.round((p.profit ?? (p.sellingPrice - p.costPrice)));
+      const profitPct = p.profitPercent ?? (((p.sellingPrice - p.costPrice) / p.costPrice) * 100).toFixed(1);
+      const coName = p.company?.companyName || 'Unknown';
+      const coColor = p.company?.color || '#6366f1';
+      const creditDays = Number(p.company?.creditDays || 0);
+      const delivery = deliveryInfo(p.company, shopPincode);
+      const disabled = delivery.blocked;
+      const ppb = p.piecesPerBox || 1;
+      const mrpPerPiece = Math.round(p.mrpPerPiece ?? (p.sellingPrice / ppb));
+      // Per-piece cost may be a decimal — keep up to 2 dp (e.g. 17.5)
+      const costPerPiece = +((p.costPerPiece ?? (p.costPrice / ppb))).toFixed(2);
+      return `
+        <div class="product-card ${p.isBest ? 'best' : ''} ${disabled ? 'muted-card' : ''}">
+          ${p.isBest ? '<span class="best-ribbon">🔥 Best</span>' : ''}
+          <button class="wishlist-btn ${savedProductIds.has(p._id) ? 'saved' : ''}" onclick="toggleWishlist('${p._id}', event)">${savedProductIds.has(p._id) ? '♥' : '♡'}</button>
+          <div class="p-category">${p.category} · 📦 Box of ${ppb}</div>
+          <div class="p-name">${p.name}</div>
+
+          <div style="background: rgba(99,102,241,.06); border-radius: 8px; padding: .5rem .65rem; margin-bottom: .55rem; font-size: .8rem; color: var(--text-muted); display:grid; grid-template-columns: 1fr 1fr; gap: .15rem .75rem;">
+            <span>MRP / piece</span><span style="text-align:right; color:var(--text); font-weight:600;">₹${mrpPerPiece}</span>
+            <span>Cost / piece</span><span style="text-align:right; color:var(--text); font-weight:600;">₹${costPerPiece}</span>
+            <span>Pieces / box</span><span style="text-align:right; color:var(--text); font-weight:600;">${ppb}</span>
+          </div>
+
+          <div class="p-prices">
+            <span>Box cost: <b>₹${Math.round(p.costPrice)}</b></span>
+            <span>Box MRP: <b>₹${Math.round(p.sellingPrice)}</b></span>
+          </div>
+          <div class="p-profit">
+            <div class="label">Profit per box</div>
+            <div class="val">₹${profit} · ${profitPct}%</div>
+          </div>
+          <div class="p-prices" style="margin-bottom: .8rem;">
+            <span style="color:${coColor}; font-weight: 600;">${coName}</span>
+            <span>${p.rating || 4}⭐ · stock ${p.stock || 0}</span>
+          </div>
+          <div class="p-prices" style="margin-bottom:.55rem;">
+            <span>${creditDays ? `Pay in ${creditDays} days available` : 'Pay now'}</span>
+            <span>${delivery.label}</span>
+          </div>
+          <div style="font-size:.78rem; color:var(--text-muted); margin-bottom:.75rem;">${formatTiers(p.priceTiers, p.costPrice)}</div>
+          <div class="p-actions">
+            <button class="btn-order" ${disabled ? 'disabled style="opacity:.55; cursor:not-allowed;"' : ''} onclick='addToCart(${JSON.stringify(p).replace(/'/g, "&apos;")})'>${disabled ? 'Not serviceable' : '➕ Add box to cart'}</button>
+          </div>
+        </div>`;
+    }
+
+    function addToCart(product) {
+      // Cart is per-company — warn if mixing
+      const currentCoId = Object.values(cart)[0]?.product?.company?._id;
+      const newCoId = product.company?._id || product.company;
+      if (currentCoId && currentCoId !== newCoId) {
+        if (!confirm("Your cart has items from a different company. Clear it?")) return;
+        cart = {};
+      }
+      if (cart[product._id]) {
+        cart[product._id].quantity += 1;
+      } else {
+        cart[product._id] = { product, quantity: 1 };
+      }
+      updateCartBadge();
+      showToast(`${product.name} added — qty ${cart[product._id].quantity}`, "success");
+    }
+
+    function updateCartBadge() {
+      const count = Object.values(cart).reduce((s, x) => s + x.quantity, 0);
+      const fab = document.getElementById('cartFab');
+      const badge = document.getElementById('cartCount');
+      badge.textContent = count;
+      fab.classList.toggle('visible', count > 0);
+    }
+
+    function openCartModal() {
+      const modal = document.getElementById('cartModal');
+      const itemsBox = document.getElementById('cartItems');
+      const summary = document.getElementById('cartSummary');
+      const companyLine = document.getElementById('cartCompanyLine');
+
+      const entries = Object.values(cart);
+      if (!entries.length) { showToast("Cart is empty", "error"); return; }
+      const company = entries[0].product.company;
+      companyLine.textContent = `Ordering from ${company.companyName || 'company'}`;
+
+      itemsBox.innerHTML = entries.map(({ product, quantity }) => {
+        const ppb = product.piecesPerBox || 1;
+        const unitPrice = tierPrice(product, quantity);
+        return `
+        <div class="cart-row">
+          <div>
+            <div class="name">${product.name}</div>
+            <div class="price">₹${Math.round(unitPrice)}/box · ${ppb} pcs/box · ${quantity * ppb} pcs total</div>
+          </div>
+          <div class="qty-stepper">
+            <button onclick="changeQty('${product._id}', -1)">−</button>
+            <input type="number" value="${quantity}" min="1" onchange="setQty('${product._id}', this.value)">
+            <button onclick="changeQty('${product._id}', 1)">+</button>
+          </div>
+          <div class="subtotal">₹${Math.round(unitPrice * quantity)}</div>
+          <button class="row-btn danger" onclick="removeFromCart('${product._id}')">✕</button>
+        </div>`;
+      }).join('');
+
+      const totalBoxes   = entries.reduce((s, x) => s + x.quantity, 0);
+      const totalCost    = entries.reduce((s, x) => s + tierPrice(x.product, x.quantity) * x.quantity, 0);
+      const totalSelling = entries.reduce((s, x) => s + x.product.sellingPrice * x.quantity, 0);
+      const totalProfit  = totalSelling - totalCost;
+      const creditDays   = Number(company.creditDays || 0);
+      const delivery     = deliveryInfo(company, shopPincode);
+      const MIN_BOXES    = 10;
+      const meetsMOQ     = totalBoxes >= MIN_BOXES;
+
+      summary.innerHTML = `
+        <div class="row"><span>Total boxes</span><span style="font-weight:700; color:${meetsMOQ ? 'var(--success-dark)' : '#dc2626'};">${totalBoxes} / ${MIN_BOXES} min</span></div>
+        <div class="row"><span>Total cost (you pay)</span><span>₹${Math.round(totalCost)}</span></div>
+        <div class="row"><span>Payment</span><span>${creditDays ? `Pay later in ${creditDays} days` : 'Pay now'}</span></div>
+        <div class="row"><span>Delivery</span><span>${delivery.label}</span></div>
+        <div class="row"><span>Total selling (at MRP)</span><span>₹${Math.round(totalSelling)}</span></div>
+        <div class="row" style="color: var(--success-dark); font-weight: 700;"><span>Estimated profit</span><span>₹${Math.round(totalProfit)}</span></div>
+        <div class="row total"><span>Order total</span><span>₹${Math.round(totalCost)}</span></div>
+        ${!meetsMOQ ? `<div style="background: rgba(220,38,38,.08); color:#b91c1c; padding:.55rem .75rem; border-radius:8px; font-size:.85rem; margin-top:.5rem;">⚠️ Add ${MIN_BOXES - totalBoxes} more box${MIN_BOXES - totalBoxes === 1 ? '' : 'es'} to meet the minimum.</div>` : ''}
+      `;
+
+      // Disable place-order until MOQ met
+      const submitBtn = document.querySelector('#cartModal .btn-confirm');
+      if (submitBtn) {
+        submitBtn.disabled = !meetsMOQ;
+        submitBtn.style.opacity = meetsMOQ ? '1' : '.55';
+        submitBtn.style.cursor = meetsMOQ ? 'pointer' : 'not-allowed';
+        submitBtn.textContent = meetsMOQ ? 'Place Order →' : `Add ${MIN_BOXES - totalBoxes} more box(es) to order`;
+      }
+
+      modal.classList.add('open');
+    }
+    function closeCartModal() { document.getElementById('cartModal').classList.remove('open'); }
+
+    function changeQty(id, delta) {
+      if (!cart[id]) return;
+      cart[id].quantity = Math.max(1, cart[id].quantity + delta);
+      openCartModal();
+      updateCartBadge();
+    }
+    function setQty(id, val) {
+      if (!cart[id]) return;
+      cart[id].quantity = Math.max(1, Number(val) || 1);
+      openCartModal();
+      updateCartBadge();
+    }
+    function removeFromCart(id) { delete cart[id]; openCartModal(); updateCartBadge(); if (!Object.keys(cart).length) closeCartModal(); }
+
+    async function submitOrder() {
+      const entries = Object.values(cart);
+      if (!entries.length) return;
+      const companyId = entries[0].product.company._id || entries[0].product.company;
+      const items = entries.map(x => ({ productId: x.product._id, quantity: x.quantity }));
+      const res = await api('/orders', { method: 'POST', auth: true, body: { companyId, items } });
+      if (!res.ok) return showToast(res.message || "Order failed", "error");
+      cart = {};
+      updateCartBadge();
+      closeCartModal();
+      showToast(`✓ Order ${res.order.orderId} placed!`, "success");
+      setTimeout(() => window.location.href = 'my_orders.html', 900);
+    }
+
+    function tierPrice(product, quantity) {
+      const tiers = (product.priceTiers || []).filter(t => Number(t.minQty) <= quantity).sort((a, b) => b.minQty - a.minQty);
+      return Number(tiers[0]?.pricePerBox ?? product.costPrice);
+    }
+
+    function formatTiers(tiers, fallback) {
+      const list = (tiers && tiers.length ? tiers : [{ minQty: 1, pricePerBox: fallback }]);
+      return 'Bulk: ' + list.map(t => `${t.minQty}+ boxes Rs ${Math.round(t.pricePerBox)}`).join(' | ');
+    }
+
+    function deliveryInfo(company, pincode) {
+      const pins = company?.serviceablePincodes || [];
+      if (pins.length && pincode && !pins.includes(String(pincode))) {
+        return { blocked: true, label: "Doesn't deliver to your area" };
+      }
+      const zones = company?.etaDaysByZone || {};
+      const match = Object.keys(zones).sort((a, b) => b.length - a.length).find(prefix => String(pincode).startsWith(prefix));
+      return { blocked: false, label: match ? `ETA ${zones[match]} day${Number(zones[match]) === 1 ? '' : 's'}` : 'ETA on confirmation' };
+    }
+
+    async function toggleWishlist(productId, event) {
+      event.stopPropagation();
+      const res = await api(`/wishlists/${productId}/toggle`, { method: 'POST', auth: true });
+      if (!res.ok) return showToast(res.message || 'Could not save product', 'error');
+      if (res.saved) savedProductIds.add(productId); else savedProductIds.delete(productId);
+      showToast(res.saved ? 'Saved for price alerts' : 'Removed from wishlist', 'success');
+      runSearch();
+    }
+
+    function tryApplyPendingReorder(products) {
+      const raw = localStorage.getItem('pendingReorder');
+      if (!raw) return;
+      let items = [];
+      try { items = JSON.parse(raw); } catch { items = []; }
+      const byId = Object.fromEntries(products.map(p => [String(p._id), p]));
+      let added = 0;
+      items.forEach(item => {
+        const product = byId[String(item.productId)];
+        if (!product) return;
+        cart[product._id] = { product, quantity: Math.max(1, Number(item.quantity) || 1) };
+        added += 1;
+      });
+      if (added) {
+        localStorage.removeItem('pendingReorder');
+        updateCartBadge();
+        showToast('Reorder cart ready', 'success');
+      }
+    }
+
+    // Filter chips
+    document.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentView = chip.dataset.view;
+        runSearch();
+      });
+    });
+
+    // Enter-to-search
+    document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') runSearch(); });
+    document.getElementById('categoryFilter').addEventListener('change', runSearch);
+    document.getElementById('sortFilter').addEventListener('change', runSearch);
+    document.getElementById('minPrice').addEventListener('change', runSearch);
+    document.getElementById('maxPrice').addEventListener('change', runSearch);
+
+    // Boot
+    (async function init() {
+      await loadWishlist();
+      await loadCategories();
+      const lastQuery = localStorage.getItem("searchItem");
+      if (lastQuery) document.getElementById("searchInput").value = lastQuery;
+      runSearch();
+    })();
+  </script>
+</body>
+</html>

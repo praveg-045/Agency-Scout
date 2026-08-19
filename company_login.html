@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Company Login — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="auth-page">
+
+    <a href="index.html" class="back-btn on-dark floating"><span class="arrow">←</span> Back to Home</a>
+
+    <div class="auth-visual">
+      <a href="index.html" style="color: white; text-decoration: none;">
+        <div class="brand" style="margin-top: 2.5rem;">Agency<span>Scout</span></div>
+      </a>
+      <div class="pitch">
+        <h1>Grow your wholesale network 🏢</h1>
+        <p>Log in to receive bulk orders from verified shopkeepers across the country — instantly, without a single phone call.</p>
+        <div class="quote">
+          "Our monthly B2B orders went up 3x after listing on AgencyScout. The dashboard is a game changer."
+          <span class="author">— Supply Manager, National FMCG Brand</span>
+        </div>
+      </div>
+      <div style="color: #94a3b8; font-size: .85rem;">© 2026 AgencyScout</div>
+    </div>
+
+    <div class="auth-form-wrap">
+      <div class="login-container">
+        <h2>Company Login 🏢</h2>
+        <p class="sub">Access your order dashboard and manage incoming requests.</p>
+
+        <div class="role-toggle">
+          <a href="login.html">🛒 Shopkeeper</a>
+          <a href="company_login.html" class="active">🏢 Company</a>
+        </div>
+
+        <div class="form-group">
+          <label>Company Email</label>
+          <input type="email" placeholder="company@example.com">
+        </div>
+
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" placeholder="Enter your password">
+        </div>
+
+        <button onclick="loginCompany()">Login to Dashboard →</button>
+
+        <p>Don't have an account? <a href="register_company.html">Register here</a></p>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

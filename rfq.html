@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request Quotes - AgencyScout</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="dashboard.html" class="back-btn" style="margin-right:.5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left:1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="dash-wrap">
+    <div class="dash-head">
+      <div>
+        <h1>Request a Quote</h1>
+        <p class="sub">Post a bulk requirement and compare supplier quotes.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap" style="padding:2rem; margin-bottom:1.5rem;">
+      <div class="form-group">
+        <label>Company Name</label>
+        <select id="rfqCompany" class="input" onchange="onCompanyChange()">
+          <option value="">Select company</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Product Category</label>
+          <select id="rfqCategory" class="input" onchange="onCategoryChange()" disabled>
+            <option value="">Select company first</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Product Item</label>
+          <select id="rfqProduct" class="input" onchange="onProductChange()" disabled>
+            <option value="">Select category first</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Quantity (boxes)</label><input id="rfqQty" type="number" min="1" class="input" placeholder="50"></div>
+        <div class="form-group"><label>Deadline</label><input id="rfqDeadline" type="date" class="input"></div>
+      </div>
+      <div class="form-group"><label>Message</label><input id="rfqMessage" class="input" placeholder="I need 50 boxes. What is your best price?"></div>
+      <button class="btn-primary" style="max-width:220px;" onclick="createRfq()">Post RFQ</button>
+    </div>
+
+    <div id="rfqArea"></div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('shopkeeper')) throw new Error('redirecting');
+    let companyProducts = [];
+
+    async function loadCompanies() {
+      const res = await api('/products/companies');
+      if (!res.ok) return showToast(res.message || 'Could not load companies', 'error');
+      const sel = document.getElementById('rfqCompany');
+      sel.innerHTML = '<option value="">Select company</option>' + res.companies.map(c => `<option value="${c._id}">${c.companyName}</option>`).join('');
+    }
+
+    async function onCompanyChange() {
+      const companyId = document.getElementById('rfqCompany').value;
+      const cat = document.getElementById('rfqCategory');
+      const prod = document.getElementById('rfqProduct');
+      companyProducts = [];
+      cat.disabled = true;
+      prod.disabled = true;
+      cat.innerHTML = '<option value="">Loading categories...</option>';
+      prod.innerHTML = '<option value="">Select category first</option>';
+      if (!companyId) {
+        cat.innerHTML = '<option value="">Select company first</option>';
+        return;
+      }
+      const res = await api(`/products?company=${encodeURIComponent(companyId)}&limit=500`);
+      if (!res.ok) return showToast(res.message || 'Could not load products', 'error');
+      companyProducts = res.products || [];
+      const categories = [...new Set(companyProducts.map(p => p.category).filter(Boolean))].sort();
+      cat.disabled = false;
+      cat.innerHTML = '<option value="">Select category</option>' + categories.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function onCategoryChange() {
+      const category = document.getElementById('rfqCategory').value;
+      const prod = document.getElementById('rfqProduct');
+      const products = companyProducts.filter(p => p.category === category);
+      prod.disabled = !category;
+      prod.innerHTML = '<option value="">Select product item</option>' + products.map(p => `<option value="${p._id}">${p.name}</option>`).join('');
+    }
+
+    function onProductChange() {
+      const productId = document.getElementById('rfqProduct').value;
+      const product = companyProducts.find(p => p._id === productId);
+      if (product && !document.getElementById('rfqMessage').value.trim()) {
+        document.getElementById('rfqMessage').value = `I need ${document.getElementById('rfqQty').value || 50} boxes of ${product.name}. What is your best price?`;
+      }
+    }
+
+    async function createRfq() {
+      const productId = document.getElementById('rfqProduct').value;
+      const product = companyProducts.find(p => p._id === productId);
+      const payload = {
+        companyId: document.getElementById('rfqCompany').value,
+        productCategory: document.getElementById('rfqCategory').value,
+        productId,
+        productName: product?.name || '',
+        quantity: Number(document.getElementById('rfqQty').value),
+        deadline: document.getElementById('rfqDeadline').value,
+        message: document.getElementById('rfqMessage').value.trim(),
+      };
+      const res = await api('/rfqs', { method: 'POST', auth: true, body: payload });
+      if (!res.ok) return showToast(res.message || 'RFQ failed', 'error');
+      showToast('RFQ posted', 'success');
+      ['rfqCompany','rfqCategory','rfqProduct','rfqQty','rfqDeadline','rfqMessage'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('rfqCategory').disabled = true;
+      document.getElementById('rfqProduct').disabled = true;
+      loadRfqs();
+    }
+
+    async function loadRfqs() {
+      const res = await api('/rfqs/my', { auth: true });
+      const area = document.getElementById('rfqArea');
+      if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+      if (!res.rfqs.length) return area.innerHTML = `<div class="table-wrap"><div class="empty"><p>No RFQs yet.</p></div></div>`;
+      area.innerHTML = '<div class="orders-grid">' + res.rfqs.map(r => `
+        <div class="order-card">
+          <div class="order-head"><h3>${r.productCategory} ${r.productName ? '- ' + r.productName : ''}</h3><span class="status ${r.status === 'awarded' ? 'ok' : ''}">${r.status}</span></div>
+          <div class="meta"><span>Company: <strong>${r.company?.companyName || 'Company'}</strong></span><span>Quantity: <strong>${r.quantity} boxes</strong></span><span>Deadline: <strong>${new Date(r.deadline).toLocaleDateString()}</strong></span></div>
+          <p style="color:var(--text-muted);">${r.message || ''}</p>
+          <ul style="list-style:none; padding:0; margin:1rem 0 0;">
+            ${(r.replies || []).map(reply => `
+              <li style="border-top:1px dashed var(--border); padding:.75rem 0; display:flex; justify-content:space-between; gap:1rem; align-items:center;">
+                <span><strong>${reply.company?.companyName || 'Company'}</strong><br><span style="color:var(--text-muted);">Rs ${Math.round(reply.pricePerBox)}/box · ETA ${reply.etaDays} days · ${reply.creditDays ? `Pay in ${reply.creditDays} days` : 'Pay now'}</span></span>
+                ${r.status === 'open' ? `<button class="row-btn" onclick="award('${reply._id}')">Pick quote</button>` : ''}
+              </li>`).join('') || '<li style="color:var(--text-muted);">No quotes yet</li>'}
+          </ul>
+        </div>`).join('') + '</div>';
+    }
+
+    async function award(replyId) {
+      const res = await api(`/rfqs/replies/${replyId}/award`, { method: 'PATCH', auth: true });
+      if (!res.ok) return showToast(res.message || 'Could not select quote', 'error');
+      showToast('Quote selected', 'success');
+      loadRfqs();
+    }
+
+    loadCompanies();
+    loadRfqs();
+  </script>
+</body>
+</html>

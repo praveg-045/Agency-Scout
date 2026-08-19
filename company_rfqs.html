@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RFQs - AgencyScout</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="company.html" class="back-btn" style="margin-right:.5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left:1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="dash-wrap">
+    <div class="dash-head">
+      <div>
+        <h1>Incoming RFQs</h1>
+        <p class="sub">Reply to quote requests posted directly to your company.</p>
+      </div>
+    </div>
+    <div id="rfqArea"></div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('company')) throw new Error('redirecting');
+
+    async function loadRfqs() {
+      const res = await api('/rfqs/incoming', { auth: true });
+      const area = document.getElementById('rfqArea');
+      if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+      if (!res.rfqs.length) return area.innerHTML = `<div class="table-wrap"><div class="empty"><p>No matching RFQs yet.</p></div></div>`;
+      area.innerHTML = '<div class="orders-grid">' + res.rfqs.map(r => `
+        <div class="order-card">
+          <div class="order-head"><h3>${r.productCategory} ${r.productName ? '- ' + r.productName : ''}</h3><span class="status">${r.alreadyReplied ? 'Replied' : 'Open'}</span></div>
+          <div class="meta"><span>Shop: <strong>${r.shopkeeper?.shopName || 'Unknown'}</strong></span><span>Qty: <strong>${r.quantity} boxes</strong></span><span>Deadline: <strong>${new Date(r.deadline).toLocaleDateString()}</strong></span><span>Current stock: <strong>${r.product?.stock ?? 'N/A'}</strong></span></div>
+          <p style="color:var(--text-muted);">${r.message || ''}</p>
+          <div class="form-row" style="margin-top:1rem;">
+            <input class="input" id="price-${r._id}" type="number" placeholder="Price / box">
+            <input class="input" id="eta-${r._id}" type="number" placeholder="ETA days">
+            <select class="input" id="credit-${r._id}"><option value="0">No credit</option><option value="7">7 days</option><option value="15">15 days</option><option value="30">30 days</option></select>
+          </div>
+          <input class="input" id="msg-${r._id}" placeholder="Optional message" style="margin-bottom:.75rem;">
+          <button class="btn-primary" style="max-width:180px;" onclick="replyRfq('${r._id}')">${r.alreadyReplied ? 'Update Quote' : 'Send Quote'}</button>
+        </div>`).join('') + '</div>';
+    }
+
+    async function replyRfq(id) {
+      const payload = {
+        pricePerBox: Number(document.getElementById(`price-${id}`).value),
+        etaDays: Number(document.getElementById(`eta-${id}`).value),
+        creditDays: Number(document.getElementById(`credit-${id}`).value),
+        message: document.getElementById(`msg-${id}`).value.trim(),
+      };
+      const res = await api(`/rfqs/${id}/replies`, { method: 'POST', auth: true, body: payload });
+      if (!res.ok) return showToast(res.message || 'Quote failed', 'error');
+      showToast('Quote sent', 'success');
+      loadRfqs();
+    }
+
+    loadRfqs();
+  </script>
+</body>
+</html>

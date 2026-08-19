@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgencyScout — Find the Best Wholesale Deals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav>
+    <h2>Agency<span>Scout</span></h2>
+    <div class="nav-links">
+      <a href="index.html" class="active">Home</a>
+      <a href="about.html">About</a>
+      <a href="login.html">Login</a>
+      <a href="register_shopkeeper.html" class="btn-nav">Get Started</a>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-left">
+      <div class="hero-badge"><span class="dot"></span> Trusted by 2,000+ shopkeepers across India</div>
+      <h1>Find the <span class="accent">best wholesale</span> deals in seconds.</h1>
+      <p>Compare products from multiple companies, see automatically calculated profit margins, and choose the most profitable deal — all in one dashboard.</p>
+
+      <div class="buttons">
+        <button class="shop" onclick="goToLogin()">🛒 Continue as Shopkeeper</button>
+        <button class="company" onclick="goToCompanyLogin()">🏢 Continue as Company</button>
+      </div>
+
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Try 'Chocolate 20₹' or 'Dairy Milk'...">
+        <button onclick="searchProduct()">🔍 Search</button>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat">
+          <h3>2,000+</h3>
+          <p>Active Shops</p>
+        </div>
+        <div class="stat">
+          <h3>150+</h3>
+          <p>Companies</p>
+        </div>
+        <div class="stat">
+          <h3>₹50L+</h3>
+          <p>Orders Processed</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <div class="hero-visual">
+        <div class="vrow">
+          <div class="vname"><span class="logo" style="background:#fca5a5">N</span> Nestle KitKat</div>
+          <div class="vprice">₹20 <span class="muted">/ ₹16</span></div>
+        </div>
+        <div class="vrow best">
+          <div class="vname"><span class="logo" style="background:#93c5fd">A</span> Amul Chocolate  🔥</div>
+          <div class="vprice">₹20 <span class="muted">/ ₹14</span></div>
+        </div>
+        <div class="vrow">
+          <div class="vname"><span class="logo" style="background:#c4b5fd">C</span> Cadbury Dairy Milk</div>
+          <div class="vprice">₹20 <span class="muted">/ ₹17</span></div>
+        </div>
+        <div class="vrow">
+          <div class="vname"><span class="logo" style="background:#fcd34d">P</span> Parle Hide & Seek</div>
+          <div class="vprice">₹20 <span class="muted">/ ₹15</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="features">
+    <div class="card">
+      <div class="icon">🔍</div>
+      <h3>Quick Smart Search</h3>
+      <p>Type any product and instantly see pricing and profit margins from every registered wholesaler.</p>
+    </div>
+    <div class="card">
+      <div class="icon">📊</div>
+      <h3>Compare Instantly</h3>
+      <p>Side-by-side comparison of cost price, selling price, and profit — so you never lose a rupee.</p>
+    </div>
+    <div class="card">
+      <div class="icon">💰</div>
+      <h3>Best Profit Highlighted</h3>
+      <p>Our engine automatically flags the most profitable company for each product, right in the table.</p>
+    </div>
+    <div class="card">
+      <div class="icon">📦</div>
+      <h3>Easy Bulk Orders</h3>
+      <p>Pick your company, select products, confirm — and the agency receives your order instantly.</p>
+    </div>
+    <div class="card">
+      <div class="icon">⭐</div>
+      <h3>Verified Ratings</h3>
+      <p>Every agency carries a trust score based on past orders, reliability, and shopkeeper reviews.</p>
+    </div>
+    <div class="card">
+      <div class="icon">🔔</div>
+      <h3>Real-time Notifications</h3>
+      <p>Companies get order alerts the moment a shopkeeper submits a request — no calls, no email chains.</p>
+    </div>
+  </section>
+
+  <!-- TOP AGENCIES -->
+  <section class="agencies">
+    <div class="section-title">
+      <span class="eyebrow">Featured Partners</span>
+      <h2>Top Agencies on AgencyScout</h2>
+      <p>A glimpse of the brands our shopkeepers are buying from this month.</p>
+    </div>
+    <div class="agency-cards">
+      <div class="agency">
+        <div class="agency-logo" style="background:linear-gradient(135deg,#dc2626,#991b1b)">N</div>
+        <span class="tag">🔥 Best Profit</span>
+        <h3>Nestle</h3>
+        <p>KitKat, Munch, Maggi, Milky Bar — consistently high margins.</p>
+      </div>
+      <div class="agency">
+        <div class="agency-logo" style="background:linear-gradient(135deg,#7c3aed,#5b21b6)">C</div>
+        <span class="tag">⭐ High Demand</span>
+        <h3>Cadbury</h3>
+        <p>Dairy Milk, 5 Star, Perk — the chocolates every shop needs.</p>
+      </div>
+      <div class="agency">
+        <div class="agency-logo" style="background:linear-gradient(135deg,#2563eb,#1e40af)">A</div>
+        <span class="tag">✅ Trusted Supplier</span>
+        <h3>Amul</h3>
+        <p>Butter, Ghee, Cheese, Chocolate — India's most trusted name.</p>
+      </div>
+      <div class="agency">
+        <div class="agency-logo" style="background:linear-gradient(135deg,#f59e0b,#b45309)">P</div>
+        <span class="tag">🚚 Fast Delivery</span>
+        <h3>Parle</h3>
+        <p>Parle-G, Monaco, Hide & Seek — evergreen biscuit brands.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA banner -->
+  <section class="cta-banner">
+    <h2>Ready to scout the best deal?</h2>
+    <p>Join thousands of shopkeepers using AgencyScout to increase margins and simplify wholesale purchasing.</p>
+    <button onclick="goToLogin()">Get Started — It's Free</button>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-inner">
+      <div class="brand">
+        <h4>Agency<span>Scout</span></h4>
+        <p>A smart platform to help shopkeepers find wholesale deals, compare margins, and place bulk orders — all in one place.</p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="about.html">About</a></li>
+          <li><a href="dashboard.html">Dashboard</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>For Users</h4>
+        <ul>
+          <li><a href="register_shopkeeper.html">Shopkeeper Sign Up</a></li>
+          <li><a href="register_company.html">Company Sign Up</a></li>
+          <li><a href="login.html">Shopkeeper Login</a></li>
+          <li><a href="company_login.html">Company Login</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Support</h4>
+        <ul class="support-list">
+          <li><strong>Help Center</strong><br><span>teamagencyscout@gmail.com</span></li>
+          <li><strong>Contact Us</strong><br><span>+91 9876543210</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="footer-bottom">© 2026 AgencyScout — B.Tech Student Project. All rights reserved.</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Orders — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <a href="dashboard.html" class="back-btn" style="margin-right: .5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left: 1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <div class="notif-bell" onclick="toggleNotifPanel()">🔔<span class="notif-count" id="notifCount"></span></div>
+    <div class="user-chip" id="userChip"><span class="avatar">S</span><span>Shopkeeper</span></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <!-- Notification panel -->
+  <div class="notif-panel" id="notifPanel">
+    <div class="head">
+      <h3>Notifications</h3>
+      <a onclick="markAllNotifRead()">Mark all read</a>
+    </div>
+    <div class="body" id="notifList"></div>
+  </div>
+
+  <div class="dash-wrap">
+
+    <div class="dash-head">
+      <div>
+        <h1>My Orders 📦</h1>
+        <p class="sub">Track every agency request you've placed. Accepted orders will be delivered by the company.</p>
+      </div>
+      <a href="dashboard.html" class="btn-primary" style="max-width: 200px; margin: 0; text-align: center; text-decoration: none; line-height: 1.6;">+ Place New Order</a>
+    </div>
+
+    <!-- Status chips -->
+    <div class="search-panel">
+      <span class="chip active" data-status="">All</span>
+      <span class="chip" data-status="pending">⏳ Pending</span>
+      <span class="chip" data-status="accepted">✅ Accepted</span>
+      <span class="chip" data-status="delivered">📦 Delivered</span>
+      <span class="chip" data-status="declined">✕ Declined</span>
+    </div>
+
+    <div id="ordersArea"></div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('shopkeeper')) throw new Error('redirecting');
+    renderUserChip();
+    refreshNotifications();
+
+    let allOrders = [];
+    let currentStatus = '';
+
+    async function loadOrders() {
+      const res = await api('/orders/my', { auth: true });
+      const area = document.getElementById('ordersArea');
+      if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+      allOrders = res.orders;
+      render();
+    }
+
+    function render() {
+      const area = document.getElementById('ordersArea');
+      const filtered = currentStatus ? allOrders.filter(o => o.status === currentStatus) : allOrders;
+      if (!filtered.length) {
+        area.innerHTML = `<div class="table-wrap"><div class="empty"><div class="emoji">📭</div><h3 style="margin-bottom: .5rem; color: var(--text);">No orders ${currentStatus ? 'in this status' : 'yet'}</h3><p>Head back to the dashboard to place your first order.</p></div></div>`;
+        return;
+      }
+
+      area.innerHTML = '<div class="orders-grid">' + filtered.map(o => {
+        const statusLabel = { pending: '⏳ Pending', accepted: '✓ Accepted', declined: '✕ Declined', delivered: '📦 Delivered' }[o.status];
+        const statusClass = (o.status === 'accepted' || o.status === 'delivered') ? 'ok' : '';
+        const itemsHtml = o.items.map(it => {
+          const ppb = it.piecesPerBox || 1;
+          const totalPcs = it.quantity * ppb;
+          return `
+          <li style="padding: .3rem 0; color: var(--text-muted); font-size: .88rem; display:flex; justify-content:space-between;">
+            <span>${it.name} · <strong>${it.quantity} box${it.quantity === 1 ? '' : 'es'}</strong> <span style="color:#9ca3af;">(${totalPcs} pcs)</span></span>
+            <span style="color: var(--text); font-weight: 600;">₹${Math.round(it.subtotalCost)}</span>
+          </li>`;
+        }).join('');
+        const coColor = o.company?.color || '#6366f1';
+        const coLogo  = o.company?.logo  || '?';
+        const coName  = o.company?.companyName || 'Unknown';
+
+        return `
+          <div class="order-card">
+            <div class="order-head">
+              <h3 style="display:flex; align-items:center; gap:.6rem;">
+                <span style="width:32px; height:32px; border-radius:8px; background:${coColor}; color:white; display:inline-flex; align-items:center; justify-content:center; font-size:.85rem; font-weight:700;">${coLogo}</span>
+                ${coName}
+              </h3>
+              <span class="status ${statusClass}">${statusLabel}</span>
+            </div>
+            <div class="meta">
+              <span>Order: <strong>${o.orderId}</strong></span>
+              <span>Placed: <strong>${new Date(o.createdAt).toLocaleString()}</strong></span>
+            </div>
+            <ul style="list-style: none; padding: 0; margin: 0 0 1rem; border-top: 1px dashed var(--border); padding-top: .6rem;">${itemsHtml}</ul>
+            <div style="padding: .6rem 0; border-top: 1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between; font-size:.85rem; color:var(--text-muted);"><span>Total cost</span><span>₹${Math.round(o.totalCost)}</span></div>
+              <div style="display:flex; justify-content:space-between; font-size:.85rem; color:var(--text-muted);"><span>Payment</span><span>${o.creditDays ? `Pay later in ${o.creditDays} days` : 'Pay now'}</span></div>
+              <div style="display:flex; justify-content:space-between; font-size:.85rem; color:var(--text-muted);"><span>Total MRP</span><span>₹${Math.round(o.totalSelling)}</span></div>
+              <div style="display:flex; justify-content:space-between; font-weight:700; color:var(--success-dark); margin-top:.3rem;"><span>Estimated profit</span><span>₹${Math.round(o.totalProfit)}</span></div>
+            </div>
+            <div class="actions" style="margin-top:.85rem;">
+              ${o.status === 'delivered' ? `<button class="accept" onclick='downloadInvoice(${JSON.stringify(o).replace(/'/g, "&apos;")})'>Download Invoice</button>` : ''}
+              ${o.status === 'delivered' ? `<button class="row-btn" onclick='reorder(${JSON.stringify(o).replace(/'/g, "&apos;")})'>Reorder</button>` : ''}
+            </div>
+          </div>`;
+      }).join('') + '</div>';
+    }
+
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        currentStatus = chip.dataset.status;
+        render();
+      });
+    });
+
+    function downloadInvoice(order) {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const invoiceNo = order.invoiceNumber || `INV-${new Date().getFullYear()}-${order.orderId.replace(/\D/g, '')}`;
+      const company = order.company || {};
+      const shop = order.shopkeeper || currentUser() || {};
+      let y = 18;
+      doc.setFontSize(18);
+      doc.text('Tax Invoice', 14, y);
+      doc.setFontSize(10);
+      y += 8;
+      doc.text(`Invoice No: ${invoiceNo}`, 14, y);
+      doc.text(`Order: ${order.orderId}`, 120, y);
+      y += 7;
+      doc.text(`Date: ${new Date().toLocaleDateString()}`, 14, y);
+      if (order.paymentDueDate) doc.text(`Due: ${new Date(order.paymentDueDate).toLocaleDateString()}`, 120, y);
+      y += 12;
+      doc.text(`Supplier: ${company.companyName || 'Company'}`, 14, y);
+      y += 6;
+      doc.text(`Supplier GSTIN: ${company.gstin || 'N/A'}`, 14, y);
+      y += 8;
+      doc.text(`Buyer: ${shop.shopName || shop.ownerName || 'Shopkeeper'}`, 14, y);
+      y += 6;
+      doc.text(`Buyer GSTIN: ${shop.gstin || 'N/A'}`, 14, y);
+      y += 12;
+      doc.text('Item', 14, y);
+      doc.text('Qty', 92, y);
+      doc.text('Rate', 120, y);
+      doc.text('Total', 160, y);
+      y += 6;
+      order.items.forEach(item => {
+        doc.text(String(item.name).slice(0, 35), 14, y);
+        doc.text(String(item.quantity), 94, y);
+        doc.text(`Rs ${Math.round(item.costPrice)}`, 120, y);
+        doc.text(`Rs ${Math.round(item.subtotalCost)}`, 160, y);
+        y += 7;
+      });
+      y += 4;
+      doc.text(`Grand Total: Rs ${Math.round(order.totalCost)}`, 140, y);
+      doc.save(`${invoiceNo}.pdf`);
+    }
+
+    function reorder(order) {
+      localStorage.setItem('searchItem', order.items[0]?.name || '');
+      localStorage.setItem('pendingReorder', JSON.stringify(order.items.map(i => ({ productId: String(i.product), quantity: i.quantity }))));
+      showToast('Search loaded for reorder', 'success');
+      setTimeout(() => window.location.href = 'dashboard.html', 500);
+    }
+
+    loadOrders();
+    setInterval(loadOrders, 30000);
+  </script>
+</body>
+</html>

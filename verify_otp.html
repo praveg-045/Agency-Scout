@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Email — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="auth-page">
+
+    <a href="index.html" class="back-btn on-dark floating"><span class="arrow">←</span> Back to Home</a>
+
+    <div class="auth-visual">
+      <a href="index.html" style="color: white; text-decoration: none;">
+        <div class="brand" style="margin-top: 2.5rem;">Agency<span>Scout</span></div>
+      </a>
+      <div class="pitch">
+        <h1>One last step ✉️</h1>
+        <p>We sent a 6-digit code to your email. Enter it below to verify your account and unlock AgencyScout.</p>
+        <div class="quote">
+          "Email verification keeps the platform safe — only verified shops and companies can transact here."
+          <span class="author">— AgencyScout Team</span>
+        </div>
+      </div>
+      <div style="color: #94a3b8; font-size: .85rem;">© 2026 AgencyScout</div>
+    </div>
+
+    <div class="auth-form-wrap">
+      <div class="login-container">
+        <h2>Verify your email 🔐</h2>
+        <p class="sub">Enter the 6-digit OTP we sent to <strong id="pendingEmail">your email</strong>.</p>
+
+        <div class="otp-grid" id="otpGrid">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+          <input type="text" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]*">
+        </div>
+
+        <button onclick="verifyOtp()">Verify &amp; Continue →</button>
+
+        <p class="resend-link">
+          Didn't get it? <a onclick="resendOtp()">Resend OTP</a>
+        </p>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    const pendingEmail = localStorage.getItem('pendingEmail');
+    if (!pendingEmail) { window.location.href = 'login.html'; }
+    document.getElementById('pendingEmail').textContent = pendingEmail;
+
+    // Auto-advance OTP inputs
+    const inputs = document.querySelectorAll('.otp-input');
+    inputs.forEach((inp, i) => {
+      inp.addEventListener('input', () => {
+        inp.value = inp.value.replace(/\D/g, '');
+        if (inp.value && i < inputs.length - 1) inputs[i+1].focus();
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !inp.value && i > 0) inputs[i-1].focus();
+        if (e.key === 'Enter') verifyOtp();
+      });
+      inp.addEventListener('paste', (e) => {
+        const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+        if (text.length === 6) {
+          e.preventDefault();
+          inputs.forEach((el, idx) => el.value = text[idx] || '');
+          inputs[5].focus();
+        }
+      });
+    });
+    inputs[0].focus();
+  </script>
+</body>
+</html>

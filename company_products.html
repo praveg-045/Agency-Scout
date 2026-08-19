@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Products — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <a href="company.html" class="back-btn" style="margin-right: .5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left: 1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <div class="user-chip" id="userChip"><span class="avatar">C</span><span>Company</span></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="dash-wrap">
+
+    <div class="dash-head">
+      <div>
+        <h1>Manage Products 📦</h1>
+        <p class="sub">Add, edit, or remove the products visible to shopkeepers.</p>
+      </div>
+      <button class="btn-primary" style="max-width: 200px; margin: 0;" onclick="openProductModal()">+ Add Product</button>
+    </div>
+
+    <div id="productsArea"></div>
+
+  </div>
+
+  <!-- Add / edit modal -->
+  <div class="modal-overlay" id="productModal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeProductModal()">✕</button>
+      <h2 id="modalTitle">Add Product</h2>
+      <input type="hidden" id="pId">
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Product Name</label>
+          <input id="pName" class="input" placeholder="e.g. Dairy Milk 20₹">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="pCategorySelect" class="input" onchange="onCategoryChange()">
+            <option value="">— Select category —</option>
+          </select>
+          <input id="pCategoryOther" class="input" placeholder="Type new category name" style="display:none; margin-top:.5rem;">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Box Cost (₹) — shopkeeper pays per box</label>
+          <input id="pCost" type="number" step="0.01" class="input" placeholder="e.g. 240">
+        </div>
+        <div class="form-group">
+          <label>Box MRP (₹) — total MRP of full box</label>
+          <input id="pSelling" type="number" step="0.01" class="input" placeholder="e.g. 480">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Pieces per Box</label>
+          <input id="pPieces" type="number" min="1" class="input" placeholder="e.g. 24">
+        </div>
+        <div class="form-group">
+          <label>Stock (boxes available)</label>
+          <input id="pStock" type="number" class="input" placeholder="e.g. 500">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Rating (0–5)</label>
+          <input id="pRating" type="number" step="0.1" min="0" max="5" class="input" placeholder="e.g. 4.5">
+        </div>
+        <div class="form-group">
+          <label>&nbsp;</label>
+          <div style="font-size:.8rem; color: var(--text-muted); padding-top:.6rem;">Per-piece MRP is auto-calculated from Box MRP ÷ Pieces.</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Description</label>
+        <input id="pDesc" class="input" placeholder="Optional">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Bulk Discount Tiers</label>
+          <input id="pTiers" class="input" placeholder="1:240, 10:230, 50:220">
+        </div>
+        <div class="form-group">
+          <label>Low Stock Alert (boxes)</label>
+          <input id="pLowStock" type="number" min="0" class="input" placeholder="e.g. 15">
+        </div>
+      </div>
+
+      <div id="profitPreview" style="padding: .75rem; background: rgba(16,185,129,.08); border-radius: 8px; font-size: .9rem; color: var(--success-dark); margin-bottom: 1rem;"></div>
+
+      <button class="btn-confirm" onclick="saveProduct()">Save Product</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('company')) throw new Error('redirecting');
+    renderUserChip();
+
+    // Holds the unique categories used by THIS company so the dropdown
+    // can offer them when adding/editing a product.
+    let knownCategories = [];
+
+    function rebuildCategoryDropdown(selected = '') {
+      const sel = document.getElementById('pCategorySelect');
+      sel.innerHTML = '<option value="">— Select category —</option>'
+        + knownCategories.map(c => `<option value="${c}">${c}</option>`).join('')
+        + '<option value="__other__">+ Other (add new category)</option>';
+      // If editing a product whose category isn't in the list yet, treat it as "Other"
+      if (selected && !knownCategories.includes(selected)) {
+        sel.value = '__other__';
+        const otherInput = document.getElementById('pCategoryOther');
+        otherInput.style.display = 'block';
+        otherInput.value = selected;
+      } else {
+        sel.value = selected || '';
+        document.getElementById('pCategoryOther').style.display = 'none';
+        document.getElementById('pCategoryOther').value = '';
+      }
+    }
+
+    function onCategoryChange() {
+      const sel   = document.getElementById('pCategorySelect');
+      const other = document.getElementById('pCategoryOther');
+      if (sel.value === '__other__') {
+        other.style.display = 'block';
+        other.focus();
+      } else {
+        other.style.display = 'none';
+        other.value = '';
+      }
+    }
+
+    async function loadProducts() {
+      const res = await api('/products/mine', { auth: true });
+      const area = document.getElementById('productsArea');
+      if (!res.ok) return area.innerHTML = `<div class="empty"><p>${res.message}</p></div>`;
+
+      // refresh the category list from this company's own products
+      knownCategories = [...new Set(res.products.map(p => p.category).filter(Boolean))].sort();
+
+      if (!res.products.length) {
+        area.innerHTML = `<div class="table-wrap"><div class="empty"><div class="emoji">📦</div><p>No products yet. Click "Add Product" to create your first listing.</p></div></div>`;
+        return;
+      }
+
+      // ---- Group products by category ----
+      const groups = {};
+      res.products.forEach(p => {
+        const cat = p.category || 'Uncategorized';
+        (groups[cat] = groups[cat] || []).push(p);
+      });
+      const sortedCats = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+
+      area.innerHTML = sortedCats.map(cat => `
+        <h3 class="cat-heading">📂 ${cat} <span class="cat-count">(${groups[cat].length} product${groups[cat].length === 1 ? '' : 's'})</span></h3>
+        <div class="table-wrap" style="margin-bottom: 1.5rem;">
+          <table class="mgmt-table">
+            <thead>
+              <tr>
+                <th>Name</th><th>Box Cost</th><th>Box MRP</th><th>Pcs/Box</th><th>MRP/pc</th><th>Bulk tiers</th><th>Profit</th><th>Stock</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${groups[cat].map(p => `
+                <tr>
+                  <td><strong>${p.name}</strong></td>
+                  <td>₹${Math.round(p.costPrice)}</td>
+                  <td>₹${Math.round(p.sellingPrice)}</td>
+                  <td>${p.piecesPerBox || 1}</td>
+                  <td>₹${Math.round(p.mrpPerPiece ?? (p.sellingPrice / (p.piecesPerBox || 1)))}</td>
+                  <td>${formatTiers(p.priceTiers, p.costPrice)}</td>
+                  <td><span class="badge profit">₹${Math.round(p.profit)} · ${p.profitPercent}%</span></td>
+                  <td>${p.stock}</td>
+                  <td>${p.active ? '🟢 Active' : '⚪ Hidden'}</td>
+                  <td>
+                    <button class="row-btn" onclick='editProduct(${JSON.stringify(p).replace(/'/g,"&apos;")})'>Edit</button>
+                    <button class="row-btn danger" onclick="deleteProduct('${p._id}')">Delete</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `).join('');
+    }
+
+    function openProductModal() {
+      document.getElementById('modalTitle').textContent = 'Add Product';
+      ['pId','pName','pCost','pSelling','pPieces','pStock','pRating','pDesc','pTiers','pLowStock'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('pPieces').value = 24;
+      document.getElementById('pLowStock').value = 15;
+      rebuildCategoryDropdown('');
+      updateProfitPreview();
+      document.getElementById('productModal').classList.add('open');
+    }
+    function closeProductModal() { document.getElementById('productModal').classList.remove('open'); }
+
+    function editProduct(p) {
+      document.getElementById('modalTitle').textContent = 'Edit Product';
+      document.getElementById('pId').value       = p._id;
+      document.getElementById('pName').value     = p.name;
+      document.getElementById('pCost').value     = p.costPrice;
+      document.getElementById('pSelling').value  = p.sellingPrice;
+      document.getElementById('pPieces').value   = p.piecesPerBox || 24;
+      document.getElementById('pStock').value    = p.stock;
+      document.getElementById('pRating').value   = p.rating;
+      document.getElementById('pDesc').value     = p.description || '';
+      document.getElementById('pTiers').value    = (p.priceTiers || []).map(t => `${t.minQty}:${t.pricePerBox}`).join(', ');
+      document.getElementById('pLowStock').value = p.lowStockThreshold ?? 15;
+      rebuildCategoryDropdown(p.category || '');
+      updateProfitPreview();
+      document.getElementById('productModal').classList.add('open');
+    }
+
+    function updateProfitPreview() {
+      const cost = Number(document.getElementById('pCost').value) || 0;
+      const sell = Number(document.getElementById('pSelling').value) || 0;
+      const ppb  = Number(document.getElementById('pPieces').value) || 1;
+      const profit = sell - cost;
+      const pct = cost > 0 ? ((profit / cost) * 100).toFixed(1) : 0;
+      const mrpPerPiece = ppb > 0 ? (sell / ppb) : 0;
+      const costPerPiece = ppb > 0 ? (cost / ppb) : 0;
+      const el = document.getElementById('profitPreview');
+      if (!cost && !sell) { el.textContent = 'Profit will be calculated when you enter prices.'; return; }
+      if (sell < cost) { el.innerHTML = `⚠️ <strong>Box MRP must be greater than box cost.</strong>`; return; }
+      el.innerHTML = `💰 Profit per box: <strong>₹${Math.round(profit)}</strong> (${pct}% margin) · MRP/piece: <strong>₹${Math.round(mrpPerPiece)}</strong> · Cost/piece: <strong>₹${costPerPiece.toFixed(2)}</strong>`;
+    }
+
+    ['pCost','pSelling','pPieces'].forEach(id => document.getElementById(id).addEventListener('input', updateProfitPreview));
+
+    async function saveProduct() {
+      const id = document.getElementById('pId').value;
+
+      // Resolve the chosen category: either from the dropdown, or the
+      // "Other (add new)" text box if the user picked Other.
+      const selVal   = document.getElementById('pCategorySelect').value;
+      const otherVal = document.getElementById('pCategoryOther').value.trim();
+      const category = selVal === '__other__' ? otherVal : selVal;
+
+      const payload = {
+        name:        document.getElementById('pName').value.trim(),
+        category:    category,
+        costPrice:   Number(document.getElementById('pCost').value),
+        sellingPrice:Number(document.getElementById('pSelling').value),
+        piecesPerBox:Number(document.getElementById('pPieces').value) || 24,
+        stock:       Number(document.getElementById('pStock').value) || 0,
+        rating:      Number(document.getElementById('pRating').value) || 4.0,
+        description: document.getElementById('pDesc').value.trim(),
+        lowStockThreshold: Number(document.getElementById('pLowStock').value) || 0,
+        priceTiers: parseTiers(document.getElementById('pTiers').value),
+      };
+      if (!payload.name) return showToast("Please enter a product name", "error");
+      if (!payload.category) return showToast("Please select a category (or add a new one)", "error");
+      if (payload.sellingPrice < payload.costPrice) return showToast("Box MRP must be greater than box cost", "error");
+      if (payload.piecesPerBox < 1) return showToast("Pieces per box must be at least 1", "error");
+
+      const res = id
+        ? await api(`/products/${id}`, { method: 'PATCH', auth: true, body: payload })
+        : await api(`/products`,        { method: 'POST',  auth: true, body: payload });
+
+      if (!res.ok) return showToast(res.message || "Save failed", "error");
+      showToast(id ? "Product updated" : "Product created", "success");
+      closeProductModal();
+      loadProducts();
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm("Delete this product? This can't be undone.")) return;
+      const res = await api(`/products/${id}`, { method: 'DELETE', auth: true });
+      if (!res.ok) return showToast(res.message || "Delete failed", "error");
+      showToast("Product deleted", "success");
+      loadProducts();
+    }
+
+    function parseTiers(raw) {
+      return raw.split(',').map(x => x.trim()).filter(Boolean).map(pair => {
+        const [minQty, pricePerBox] = pair.split(':').map(v => Number(v.trim()));
+        return { minQty, pricePerBox };
+      }).filter(t => t.minQty >= 1 && t.pricePerBox >= 0);
+    }
+
+    function formatTiers(tiers, fallback) {
+      const list = (tiers && tiers.length ? tiers : [{ minQty: 1, pricePerBox: fallback }]);
+      return list.map(t => `${t.minQty}+ @ Rs ${Math.round(t.pricePerBox)}`).join('<br>');
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>

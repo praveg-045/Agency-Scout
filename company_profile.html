@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Company Profile — AgencyScout</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="topbar">
+    <a href="company.html" class="back-btn" style="margin-right: .5rem;"><span class="arrow">←</span> Dashboard</a>
+    <h2 style="margin-left: 1rem;">Agency<span>Scout</span></h2>
+    <div class="spacer"></div>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="dash-wrap" style="max-width: 760px;">
+
+    <div class="dash-head">
+      <div>
+        <h1>Company Profile 🏢</h1>
+        <p class="sub">Update your company details and password.</p>
+      </div>
+    </div>
+
+    <div class="table-wrap" style="padding: 2rem;">
+      <h3 style="margin-bottom: 1.25rem; font-size: 1.15rem;">Company Details</h3>
+
+      <div class="form-row">
+        <div class="form-group"><label>Company Name</label><input id="companyName" class="input"></div>
+        <div class="form-group"><label>Owner / Manager</label><input id="ownerName" class="input"></div>
+      </div>
+      <div class="form-group"><label>Email (cannot change)</label><input id="email" class="input" disabled></div>
+      <div class="form-row">
+        <div class="form-group"><label>Mobile</label><input id="mobile" class="input"></div>
+        <div class="form-group"><label>Address</label><input id="address" class="input"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Logo Letter (1–2 chars)</label><input id="logo" maxlength="2" class="input"></div>
+        <div class="form-group"><label>Brand Color (hex)</label><input id="color" class="input" placeholder="#6366f1"></div>
+      </div>
+      <div class="form-group"><label>Tagline</label><input id="tag" class="input" placeholder="e.g. Trusted supplier"></div>
+      <div class="form-row">
+        <div class="form-group"><label>GSTIN</label><input id="gstin" class="input" placeholder="22AAAAA0000A1Z5"></div>
+        <div class="form-group">
+          <label>Pay Later Credit</label>
+          <select id="creditDays" class="input">
+            <option value="0">No credit</option>
+            <option value="7">Pay in 7 days</option>
+            <option value="15">Pay in 15 days</option>
+            <option value="30">Pay in 30 days</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Serviceable Pincodes</label><input id="serviceablePincodes" class="input" placeholder="560001, 560002, 411001"></div>
+      <div class="form-group"><label>ETA by Pincode Zone</label><input id="etaDaysByZone" class="input" placeholder="56:2, 41:4, 40:3"></div>
+
+      <button class="btn-primary" style="max-width: 220px;" onclick="saveProfile()">Save Changes</button>
+    </div>
+
+    <div class="table-wrap" style="padding: 2rem; margin-top: 1.5rem;">
+      <h3 style="margin-bottom: 1.25rem; font-size: 1.15rem;">Change Password</h3>
+      <div class="form-group"><label>Current Password</label><input id="oldPw" type="password" class="input"></div>
+      <div class="form-group"><label>New Password (min 6 chars)</label><input id="newPw" type="password" class="input"></div>
+      <button class="btn-primary" style="max-width: 220px;" onclick="changePassword()">Change Password</button>
+    </div>
+
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if (!requireAuth('company')) throw new Error('redirecting');
+
+    async function loadProfile() {
+      const res = await api('/profile/me', { auth: true });
+      if (!res.ok) return showToast(res.message, 'error');
+      const u = res.user;
+      document.getElementById('companyName').value = u.companyName || '';
+      document.getElementById('ownerName').value   = u.ownerName   || '';
+      document.getElementById('email').value       = u.email       || '';
+      document.getElementById('mobile').value      = u.mobile      || '';
+      document.getElementById('address').value     = u.address     || '';
+      document.getElementById('logo').value        = u.logo        || '';
+      document.getElementById('color').value       = u.color       || '';
+      document.getElementById('tag').value         = u.tag         || '';
+      document.getElementById('gstin').value       = u.gstin       || '';
+      document.getElementById('creditDays').value  = String(u.creditDays || 0);
+      document.getElementById('serviceablePincodes').value = (u.serviceablePincodes || []).join(', ');
+      document.getElementById('etaDaysByZone').value = Object.entries(u.etaDaysByZone || {}).map(([k, v]) => `${k}:${v}`).join(', ');
+    }
+
+    async function saveProfile() {
+      const payload = {
+        companyName: document.getElementById('companyName').value.trim(),
+        ownerName:   document.getElementById('ownerName').value.trim(),
+        mobile:      document.getElementById('mobile').value.trim(),
+        address:     document.getElementById('address').value.trim(),
+        logo:        document.getElementById('logo').value.trim(),
+        color:       document.getElementById('color').value.trim(),
+        tag:         document.getElementById('tag').value.trim(),
+        gstin:       document.getElementById('gstin').value.trim(),
+        creditDays:  Number(document.getElementById('creditDays').value),
+        serviceablePincodes: document.getElementById('serviceablePincodes').value.split(',').map(x => x.trim()).filter(Boolean),
+        etaDaysByZone: Object.fromEntries(document.getElementById('etaDaysByZone').value.split(',').map(x => x.trim()).filter(Boolean).map(pair => {
+          const [zone, days] = pair.split(':').map(v => v.trim());
+          return [zone, Number(days)];
+        }).filter(([zone, days]) => zone && Number.isFinite(days))),
+      };
+      const res = await api('/profile/me', { method: 'PATCH', auth: true, body: payload });
+      if (!res.ok) return showToast(res.message, 'error');
+      localStorage.setItem('userName', payload.companyName);
+      showToast('Profile updated ✓', 'success');
+    }
+
+    async function changePassword() {
+      const oldPassword = document.getElementById('oldPw').value;
+      const newPassword = document.getElementById('newPw').value;
+      if (!oldPassword || newPassword.length < 6) return showToast('New password must be 6+ chars', 'error');
+      const res = await api('/profile/change-password', { method: 'POST', auth: true, body: { oldPassword, newPassword } });
+      if (!res.ok) return showToast(res.message, 'error');
+      showToast('Password changed ✓', 'success');
+      document.getElementById('oldPw').value = ''; document.getElementById('newPw').value = '';
+    }
+
+    loadProfile();
+  </script>
+</body>
+</html>
